@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>PC Remote Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <style>
+        body { font-family: -apple-system, sans-serif; background: #000; color: #fff; text-align: center; padding: 20px; }
+        .container { max-width: 400px; margin: auto; }
+        .status-bar { display: flex; justify-content: space-around; background: #1c1c1e; padding: 10px; border-radius: 10px; margin-bottom: 20px; font-size: 14px; color: #4CAF50; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 10px; }
+        .btn { background: #1c1c1e; border: none; border-radius: 12px; padding: 25px 10px; color: white; font-size: 16px; font-weight: 600; transition: 0.1s; display: flex; align-items: center; justify-content: center; gap: 5px; }
+        .btn:active { background: #3a3a3c; transform: scale(0.95); }
+        .wide { grid-column: span 2; }
+        .input-area { margin-top: 20px; background: #1c1c1e; padding: 15px; border-radius: 12px; }
+        input { width: 90%; padding: 12px; border-radius: 8px; border: none; background: #2c2c2e; color: white; margin-bottom: 10px; }
+        .section-title { text-align: left; color: #8e8e93; font-size: 12px; text-transform: uppercase; margin: 20px 0 10px 5px; }
+        #touchpad { height: 150px; background: #1c1c1e; border: 2px dashed #333; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: #444; touch-action: none; }
+        .danger { color: #ff3b30; }
+        .accent { border-bottom: 3px solid #007aff; }
+        #screen-img { width: 100%; border-radius: 10px; margin-top: 10px; border: 1px solid #333; }
+        .logout-link { display: block; margin-top: 30px; color: #8e8e93; text-decoration: none; font-size: 14px; }
+    </style>
+    <link rel="manifest" href="/static/manifest.json">
+
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PC Remote">
+    <link rel="apple-touch-icon" href="/static/icon.png">
+</head>
+<body>
+    <div class="container">
+        <h2>PC Command</h2>
+        
+        <div class="status-bar">
+            <span id="stat-batt">🔋 Battery: --</span>
+            <span id="stat-cpu">📊 CPU: --</span>
+        </div>
+
+        <div class="grid">
+            <button class="btn accent" onclick="fetch('/mode/gaming')">🕹️ Gaming</button>
+            <button class="btn accent" onclick="fetch('/mode/dev')">💻 Dev Mode</button>
+            <button class="btn" onclick="fetch('/action/vol_up')">🔊 Vol +</button>
+            <button class="btn" onclick="fetch('/action/vol_down')">🔉 Vol -</button>
+            <button class="btn wide" onclick="fetch('/action/mute')">🔇 Toggle Mute</button>
+            <button class="btn wide danger" onclick="fetch('/action/lock')">🔒 Lock Computer</button>
+        </div>
+
+        <div class="section-title">Remote Typing</div>
+        <div class="input-area">
+            <input type="text" id="type-input" placeholder="Type on PC...">
+            <button class="btn wide" onclick="sendText()">⌨️ Send Text</button>
+        </div>
+
+        <div class="section-title">Touchpad</div>
+        <div id="touchpad">Slide to move / Tap to click</div>
+
+        <div class="section-title">Screen View</div>
+        <button class="btn wide" onclick="refreshScreen()">📸 Update Screen View</button>
+        <img id="screen-img" src="" style="display: none;">
+
+        <a href="/logout" class="logout-link">Exit Session</a>
+    </div>
+
+    <script>
+        // Status Updates
+        function updateStatus() {
+            fetch('/status').then(r => r.json()).then(data => {
+                document.getElementById('stat-batt').innerText = "🔋 " + data.battery;
+                document.getElementById('stat-cpu').innerText = "📊 CPU: " + data.cpu;
+            });
+        }
+        setInterval(updateStatus, 5000);
+        updateStatus();
+
+        // Typing logic
+        function sendText() {
+            const val = document.getElementById('type-input').value;
+            fetch('/action/type', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: val })
+            });
+            document.getElementById('type-input').value = "";
+        }
+
+        // Touchpad Logic (Optimized for lag)
+        let moveX = 0, moveY = 0, lastX = 0, lastY = 0;
+        const pad = document.getElementById('touchpad');
+
+        setInterval(() => {
+            if (moveX !== 0 || moveY !== 0) {
+                fetch(`/mouse/move?dx=${Math.round(moveX)}&dy=${Math.round(moveY)}`);
+                moveX = 0; moveY = 0;
+            }
+        }, 50);
+
+        pad.addEventListener('touchstart', e => {
+            lastX = e.touches[0].clientX;
+            lastY = e.touches[0].clientY;
+        });
+
+        pad.addEventListener('touchmove', e => {
+            e.preventDefault();
+            moveX += (e.touches[0].clientX - lastX) * 2; 
+            moveY += (e.touches[0].clientY - lastY) * 2;
+            lastX = e.touches[0].clientX;
+            lastY = e.touches[0].clientY;
+        });
+
+        pad.addEventListener('touchend', e => {
+            if (Math.abs(lastX - e.changedTouches[0].clientX) < 5) {
+                fetch('/mouse/click');
+            }
+        });
+
+        // FIXED Screenshot Logic
+        function refreshScreen() {
+            const img = document.getElementById('screen-img');
+            // Use new Date().getTime() to force the browser to download a fresh image
+            img.src = '/action/screenshot?t=' + new Date().getTime(); 
+            img.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
